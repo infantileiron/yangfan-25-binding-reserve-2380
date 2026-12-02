@@ -1,0 +1,52 @@
+{
+  "title": "纸港修书·站点月度超支预警",
+  "subtitle": "关账前按站点估计外请费用超支概率，只估未结部分，计入同批联动，并对历史关账做无前视回测。",
+  "stations": ["东廊", "北埠", "桥南", "松岭", "西桥", "内湾"],
+  "algorithm": "批次联动 Tweedie 复合 Poisson–Gamma + 站点部分汇聚 + 蒙特卡洛超支概率",
+  "method": "以 power=1.5 的对数链接 Tweedie 回归拟合历史实付外请费用（含零元记录）；站点以独热编码做部分汇聚，小站向全局收缩。对未结票据按 Tweedie 复合 Poisson–Gamma 抽样，并以批次共享的对数正态冲击刻画同批联动；待结金额以票据待结上限截顶。已付金额固定计入，超支概率为总费用超过站点补贴限额的模拟频率。用当时可见的票据与当期限额回测，未结费用按已付金额与待结上限给出超支率区间。预警保存不可变快照，重跑返回当时结果。",
+  "columns": [
+    {"key": "ticket_id", "label": "票号", "type": "text"},
+    {"key": "station", "label": "站点", "type": "text", "choices": ["东廊", "北埠", "桥南", "松岭", "西桥", "内湾"]},
+    {"key": "batch", "label": "批次", "type": "text"},
+    {"key": "period", "label": "账期", "type": "text"},
+    {"key": "recorded_at", "label": "登记时间", "type": "text", "optional": true},
+    {"key": "books", "label": "册数", "type": "number", "min": 1, "max": 150},
+    {"key": "spine_damage", "label": "裂脊率", "type": "number", "min": 0, "max": 1},
+    {"key": "volunteer_hours", "label": "可用志愿时长", "type": "number", "min": 0, "max": 60},
+    {"key": "status", "label": "结算状态", "type": "text", "choices": ["已付", "未结"]},
+    {"key": "paid_cost", "label": "已付实付（元）", "type": "number", "min": 0, "max": 10000},
+    {"key": "pending_cap", "label": "待结上限（元）", "type": "number", "min": 0, "max": 10000, "optional": true},
+    {"key": "amount", "label": "实付总额（元）", "type": "number", "min": 0, "max": 10000, "optional": true}
+  ],
+  "parameter": {
+    "key": "subsidy_limit",
+    "label": "站点月度补贴限额（元）",
+    "default": 1600,
+    "min": 100,
+    "max": 100000,
+    "step": 1,
+    "description": "已付金额固定计入；未结费用以票面待结上限截顶，超过本限额即视为超支。"
+  },
+  "simulation": {
+    "draws": 2000,
+    "seed": 20260101,
+    "min_draws": 200,
+    "max_draws": 5000
+  },
+  "demo": {
+    "period": "2026-12",
+    "subsidy_limit": 200,
+    "limits": {
+      "2026-10": {"东廊": 300, "北埠": 450, "桥南": 120, "松岭": 160, "西桥": 220, "内湾": 260},
+      "2026-11": {"东廊": 300, "北埠": 450, "桥南": 120, "松岭": 160, "西桥": 220, "内湾": 260},
+      "2026-12": {"东廊": 200, "北埠": 350, "桥南": 120, "松岭": 160, "西桥": 200, "内湾": 240}
+    }
+  },
+  "labels": {
+    "datasets": "站点关账票据",
+    "runs": "超支概率测算",
+    "results": "分站超支概率",
+    "handoff": "超支预警清单",
+    "input": "关账票据 CSV"
+  }
+}

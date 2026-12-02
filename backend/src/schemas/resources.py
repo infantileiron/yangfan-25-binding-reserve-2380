@@ -37,3 +37,26 @@ def review_view(review):
 
 def audit_view(event):
     return {"actor": event.actor, "action": event.action, "subject": event.subject, "created_at": utc(event.created_at)}
+
+
+def alert_view(alert, include_result=False):
+    item = {
+        "id": alert.id, "dataset_id": alert.dataset_id, "label": alert.label,
+        "period": alert.period, "subsidy_limit": alert.subsidy_limit, "mode": alert.mode,
+        "draws": alert.draws, "seed": alert.seed,
+        "snapshot_checksum": alert.snapshot_checksum, "fingerprint": alert.fingerprint,
+        "actor": alert.actor, "created_at": utc(alert.created_at),
+    }
+    if include_result:
+        item["result"] = alert.result
+    return item
+
+
+def alert_review_view(review):
+    if review is None:
+        return None
+    return {
+        "id": review.id, "alert_id": review.alert_id, "decision": review.decision,
+        "samples": review.samples, "note": review.note, "reviewer": review.reviewer,
+        "created_at": utc(review.created_at),
+    }

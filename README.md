@@ -22,6 +22,25 @@
 | 站点拨备与待议表 | `POST /api/runs/{id}/review` 复核签发，`GET /api/runs/{id}/handoff.csv` 导出已签发项目 |
 | 审计 | `GET /api/audit` 读取导入、计算、签发、退回记录 |
 
+### 关账前站点超支预警
+
+出纳在月底关账前按站点估计外请费用超出补贴限额的概率。已付金额按票据实付固定计入，只对未结票据做估计；同批次票据共享一次冲击，外请费用同涨同跌；小站按批次数向全局估计收缩，只有一两批历史也能估。
+
+| 模块 | 接口 |
+|---|---|
+| 关账票据导入 | `POST /api/risk/datasets` 登记关账票据 CSV，`GET /api/risk/datasets/{id}/csv` 导出 |
+| 超支概率测算 | `POST /api/risk/alerts` 建立预警，`GET /api/risk/alerts` / `{id}` 查询 |
+| 分站预警清单 | `GET /api/risk/alerts/{id}/csv` 导出分站概率与处置 |
+| 回测 | `GET /api/risk/alerts/{id}/backtest.csv` 导出无前视回测明细 |
+| 重跑与复算 | `POST /api/risk/alerts/{id}/replay` 按存档快照重跑一致的旧预警；`POST /api/risk/alerts/{id}/refresh` 用迟到的实付记录重算复盘 |
+| 复核签发 | `POST /api/risk/alerts/{id}/review`，`GET /api/risk/alerts/{id}/handoff.csv` |
+
+关账票据字段：`ticket_id`、`station`、`batch`、`period`（`YYYY-MM` 或 `YYYY-MM-DD`）、`recorded_at`、`books`、`spine_damage`、`volunteer_hours`、`status`（已付 / 未结）、`paid_cost`、`pending_cap`（未结必填）、`amount`（最终实付，可空）。补贴限额按账期与站点分别设定，缺省取运行参数 `subsidy_limit`。
+
+- **按当时能看到的票回测**：每个历史账期只用该账期关账时（`recorded_at` 不晚于期末）可见的票据，迟到补录不会改写既有回测。零元实付照算。
+- **超支率区间**：关账时仍有未结费用的站点-账期，其结果介于「已付」与「已付 + 待结上限」之间；回测给出 `[必然超支占比, (必然超支 + 待定) 占比]` 的区间，而非单点。
+- **预警不可变、重跑一致**：建立预警时冻结当时的票据快照与限额，`replay` 只读快照与固定随机种子，必须逐位复现当时结果；`refresh` 从最新版本重算并生成新预警，旧预警与旧回测保持原样。
+
 ## 模型与输入
 
 **复合 Poisson–Gamma Tweedie GLM**
@@ -80,6 +99,15 @@ curl -fsS http://127.0.0.1:19504/api/auth/login \
 5. 09:10 复核高脊损任务先获拨，超额度任务待议。
 6. 09:30 签发表交各站外援联络人。
 
+### 关账超支预警演示
+
+种子数据 `纸港_六站关账票据_2026-12.csv` 含 2026-10、2026-11 两个已结账期与 2026-12 未结票据，内湾、松岭只有少量批次。
+
+1. 12-01 08:10 导入关账票据版本，核对零元实付记录。
+2. 12-01 08:20 以 `2026-12`、每站补贴限额（见 `risk_profile.json` 的 `demo.limits`）建立预警。
+3. 08:30 查看分站超支概率、待定区间与无前视回测（`backtest.csv`）。
+4. 1 月初实付补录后，`refresh` 重算复盘；旧预警用 `replay` 仍逐位复现关账当时结果。
+
 ## 维护
 
 - 在容器内重播 seed，执行 `docker compose exec -T backend python -m scripts.seed_demo`。同内容只登记一次。
@@ -87,6 +115,7 @@ curl -fsS http://127.0.0.1:19504/api/auth/login \
 - `backend/src/business` 存放数据生成、核心算法和业务交接，`models/routes/services` 管理存储、认证、任务和复核，`scripts/seed_demo.py` 与 `migrations` 负责初始化。
 - `BACKEND_PORT`、`DB_PORT` 控制本机端口，`SEED_DEMO` 控制启动演示数据，`DB_PASSWORD` 和 `JWT_SECRET` 配置连接与签名。部署时使用独立签名密钥及数据库密码，并关闭演示数据。
 - `Role`、`Stage`、`Decision` 位于 `src/constants/workflow.py`，用于 JWT、运行响应和复核接口。
+- 本地运行测试：进入 `backend/` 后执行 `python -m pytest tests/`。测试使用内存 SQLite，不需要 Postgres 或 Redis。
 - 停止本项目用 `docker compose down`，保留数据库与计算产物命名卷。
 
 本项目采用 MIT 许可，详见 LICENSE。
